@@ -83,8 +83,7 @@ namespace EdificioReservas.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
+                    b.Property<string>("Email")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 

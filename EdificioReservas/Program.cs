@@ -5,31 +5,29 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// =======================
+// SERVICES
+// =======================
+
 builder.Services.AddRazorPages();
 builder.Services.AddServerSideBlazor();
-
-// Configurar sesión
-builder.Services.AddSession(options =>
-{
-    options.IdleTimeout = TimeSpan.FromHours(24);
-    options.Cookie.HttpOnly = true;
-    options.Cookie.IsEssential = true;
-});
 
 // Entity Framework con SQLite
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite("Data Source=reservas.db"));
 
-// Servicios
+// Servicios de la app (Scoped = por usuario/circuit)
+builder.Services.AddScoped<AuthState>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<EmailService>();
-builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// =======================
+// MIDDLEWARE
+// =======================
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
@@ -39,27 +37,24 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
-app.UseSession(); // Debe ir antes de MapBlazorHub
+
+// ❌ NO Session
+// ❌ NO HttpContext
 
 app.MapRazorPages();
 app.MapBlazorHub();
 app.MapFallbackToPage("/_Host");
 
-// Seed inicial: crear recursos si no existen
+// =======================
+// SEED + MIGRATIONS
+// =======================
+
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    
-    // Aplicar migraciones pendientes
-    try
-    {
-        db.Database.Migrate();
-    }
-    catch
-    {
-        // Si falla, crear la base de datos (para desarrollo)
-        db.Database.EnsureCreated();
-    }
+
+    // Aplicar migraciones
+    db.Database.Migrate();
 
     if (!db.Resources.Any())
     {
@@ -72,4 +67,3 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Run();
-
