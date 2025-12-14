@@ -1,0 +1,65 @@
+@page "/"
+@using EdificioReservas.Data
+@using EdificioReservas.Models
+@using ResourceModel = EdificioReservas.Models.Resource
+@using EdificioReservas.Services
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext DbContext
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Inicio - Reservas Edificio</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    <RedirectToLogin />
+}
+else
+{
+    <div class="container mt-4">
+        <h2 class="mb-4">Recursos Disponibles</h2>
+
+        @if (resources == null)
+        {
+            <p>Cargando recursos...</p>
+        }
+        else if (!resources.Any())
+        {
+            <p>No hay recursos disponibles.</p>
+        }
+        else
+        {
+            <div class="row">
+                @foreach (var resource in resources)
+                {
+                    <div class="col-md-6 mb-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">@resource.Name</h5>
+                                <p class="card-text">Haz clic para ver disponibilidad y reservar</p>
+                                <a href="/resource/@resource.Id" class="btn btn-primary">Ver Disponibilidad</a>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<ResourceModel>? resources;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthService.IsAuthenticated())
+        {
+            resources = await DbContext.Resources.ToListAsync();
+        }
+        else
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+}
+

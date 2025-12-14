@@ -1,0 +1,154 @@
+@page "/my-reservations"
+@using EdificioReservas.Models
+@using EdificioReservas.Services
+@inject AuthService AuthService
+@inject ReservationService ReservationService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Mis Reservas - Reservas Edificio</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    <RedirectToLogin />
+}
+else if (reservations == null)
+{
+    <div class="container mt-4">
+        <p>Cargando reservas...</p>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <h2>Mis Reservas</h2>
+        <a href="/" class="btn btn-link mb-3">← Volver al inicio</a>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="alert alert-success">@successMessage</div>
+        }
+
+        @if (!reservations.Any())
+        {
+            <div class="alert alert-info">No tienes reservas aún.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Recurso</th>
+                            <th>Fecha</th>
+                            <th>Hora Inicio</th>
+                            <th>Hora Fin</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var reservation in reservations)
+                        {
+                            <tr>
+                                <td>@reservation.Code</td>
+                                <td>@reservation.Resource.Name</td>
+                                <td>@reservation.Start.ToString("dd/MM/yyyy")</td>
+                                <td>@reservation.Start.ToString("HH:mm")</td>
+                                <td>@reservation.End.ToString("HH:mm")</td>
+                                <td>
+                                    @if (reservation.Status == ReservationStatus.Active)
+                                    {
+                                        <span class="badge bg-success">Activa</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Cancelada</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (reservation.Status == ReservationStatus.Active)
+                                    {
+                                        <button class="btn btn-sm btn-danger" 
+                                                @onclick="() => CancelReservation(reservation.Id)">
+                                            Cancelar
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Reservation>? reservations;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated())
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        await LoadReservations();
+    }
+
+    private async Task LoadReservations()
+    {
+        var currentUser = await AuthService.GetCurrentUserAsync();
+        if (currentUser != null)
+        {
+            reservations = await ReservationService.GetUserReservationsAsync(currentUser.Id);
+        }
+    }
+
+    private async Task CancelReservation(int reservationId)
+    {
+        if (!await ConfirmCancel())
+        {
+            return;
+        }
+
+        var currentUser = await AuthService.GetCurrentUserAsync();
+        if (currentUser == null)
+        {
+            errorMessage = "Usuario no autenticado";
+            return;
+        }
+
+        var (success, message) = await ReservationService.CancelReservationAsync(reservationId, currentUser.Id);
+
+        if (success)
+        {
+            successMessage = message;
+            await LoadReservations();
+        }
+        else
+        {
+            errorMessage = message;
+        }
+    }
+
+    private async Task<bool> ConfirmCancel()
+    {
+        return await JSRuntime.InvokeAsync<bool>("confirm", "¿Estás seguro de que deseas cancelar esta reserva?");
+    }
+}
+

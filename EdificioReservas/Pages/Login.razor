@@ -1,0 +1,116 @@
+@page "/login"
+@using EdificioReservas.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Login - Reservas Edificio</PageTitle>
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="text-center">Acceso al Sistema</h3>
+                </div>
+                <div class="card-body">
+                    @if (!string.IsNullOrEmpty(errorMessage))
+                    {
+                        <div class="alert alert-danger" role="alert">
+                            @errorMessage
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(successMessage))
+                    {
+                        <div class="alert alert-success" role="alert">
+                            @successMessage
+                        </div>
+                    }
+
+                    <EditForm Model="@loginModel" OnValidSubmit="@HandleLogin">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger" />
+
+                        <div class="mb-3">
+                            <label for="apartment" class="form-label">Apartamento *</label>
+                            <InputText id="apartment" class="form-control" @bind-Value="loginModel.Apartment" placeholder="Ej: 101, 102, 201" />
+                            <ValidationMessage For="@(() => loginModel.Apartment)" />
+                            <small class="form-text text-muted">Si es tu primera vez, se creará tu cuenta automáticamente</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="pin" class="form-label">PIN *</label>
+                            <InputText id="pin" type="password" class="form-control" @bind-Value="loginModel.Pin" />
+                            <ValidationMessage For="@(() => loginModel.Pin)" />
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100" disabled="@isLoading">
+                            @if (isLoading)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            Entrar
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private LoginModel loginModel = new();
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isLoading = false;
+
+    protected override void OnInitialized()
+    {
+        // Si ya está autenticado, redirigir a home
+        if (AuthService.IsAuthenticated())
+        {
+            Navigation.NavigateTo("/");
+        }
+    }
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var (success, message, user) = await AuthService.LoginOrRegisterAsync(
+                loginModel.Apartment,
+                loginModel.Pin
+            );
+
+            if (success)
+            {
+                successMessage = message;
+                await Task.Delay(1000);
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = message;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private class LoginModel
+    {
+        public string Apartment { get; set; } = string.Empty;
+        public string Pin { get; set; } = string.Empty;
+    }
+}
+

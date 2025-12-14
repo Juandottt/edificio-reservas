@@ -1,0 +1,13 @@
+@page "/logout"
+@using EdificioReservas.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized()
+    {
+        AuthService.Logout();
+        Navigation.NavigateTo("/login");
+    }
+}
+

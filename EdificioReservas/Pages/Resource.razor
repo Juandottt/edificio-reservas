@@ -1,0 +1,229 @@
+@page "/resource/{ResourceId:int}"
+@using EdificioReservas.Data
+@using EdificioReservas.Models
+@using ResourceModel = EdificioReservas.Models.Resource
+@using EdificioReservas.Services
+@inject AppDbContext DbContext
+@inject AuthService AuthService
+@inject ReservationService ReservationService
+@inject NavigationManager Navigation
+
+<PageTitle>Reservar - Reservas Edificio</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    <RedirectToLogin />
+}
+else if (resource == null)
+{
+    <div class="container mt-4">
+        <div class="alert alert-warning">Recurso no encontrado</div>
+        <a href="/" class="btn btn-secondary">Volver al inicio</a>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <h2>@resource.Name</h2>
+        <a href="/" class="btn btn-link mb-3">← Volver</a>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger">@errorMessage</div>
+        }
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="alert alert-success">@successMessage</div>
+        }
+
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Nueva Reserva</h5>
+                    </div>
+                    <div class="card-body">
+                        <EditForm Model="@reservationModel" OnValidSubmit="@HandleReservation">
+                            <DataAnnotationsValidator />
+
+                            <div class="mb-3">
+                                <label for="date" class="form-label">Fecha *</label>
+                                <InputDate id="date" class="form-control" 
+                                           @bind-Value="reservationModel.Date" 
+                                           @bind-Value:after="OnDateChanged"
+                                           min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                <ValidationMessage For="@(() => reservationModel.Date)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Turno *</label>
+                                @foreach (var slot in ReservationService.GetTimeSlots())
+                                {
+                                    var isAvailable = availability.ContainsKey(slot.Id) && availability[slot.Id];
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="radio" name="timeSlot" 
+                                               id="slot@(slot.Id)"
+                                               checked="@(reservationModel.TimeSlotId == slot.Id)"
+                                               @onchange="@(() => reservationModel.TimeSlotId = slot.Id)"
+                                               disabled="@(!isAvailable)" />
+                                        <label class="form-check-label" for="slot@(slot.Id)">
+                                            @slot.Name
+                                            @if (!isAvailable)
+                                            {
+                                                <span class="badge bg-danger ms-2">Ocupado</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-success ms-2">Disponible</span>
+                                            }
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100" disabled="@isLoading">
+                                @if (isLoading)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                }
+                                Confirmar Reserva
+                            </button>
+                        </EditForm>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Reservas del Día</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (selectedDate.HasValue)
+                        {
+                            <p><strong>Fecha:</strong> @selectedDate.Value.ToString("dd/MM/yyyy")</p>
+                            @if (dayReservations != null && dayReservations.Any())
+                            {
+                                <ul class="list-group">
+                                    @foreach (var res in dayReservations)
+                                    {
+                                        <li class="list-group-item">
+                                            <strong>@res.Start.ToString("HH:mm") - @res.End.ToString("HH:mm")</strong><br />
+                                            <small>Apartamento: @res.User.Apartment | Código: @res.Code</small>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else
+                            {
+                                <p class="text-muted">No hay reservas para este día</p>
+                            }
+                        }
+                        else
+                        {
+                            <p class="text-muted">Selecciona una fecha para ver las reservas</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int ResourceId { get; set; }
+
+    private ResourceModel? resource;
+    private Dictionary<int, bool> availability = new();
+    private DateTime? selectedDate;
+    private List<Reservation>? dayReservations;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isLoading = false;
+
+    private ReservationModel reservationModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated())
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        resource = await DbContext.Resources.FindAsync(ResourceId);
+        if (resource == null) return;
+
+        // Fecha por defecto: hoy
+        reservationModel.Date = DateTime.Today;
+        selectedDate = DateTime.Today;
+        await LoadAvailability();
+    }
+
+    private async Task LoadAvailability()
+    {
+        if (selectedDate.HasValue)
+        {
+            availability = await ReservationService.GetAvailabilityAsync(ResourceId, selectedDate.Value);
+            dayReservations = await ReservationService.GetResourceReservationsByDateAsync(ResourceId, selectedDate.Value);
+        }
+    }
+
+    private async Task OnDateChanged()
+    {
+        selectedDate = reservationModel.Date;
+        await LoadAvailability();
+        StateHasChanged();
+    }
+
+    private async Task HandleReservation()
+    {
+        isLoading = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var currentUser = await AuthService.GetCurrentUserAsync();
+            if (currentUser == null)
+            {
+                errorMessage = "Usuario no autenticado";
+                return;
+            }
+
+            var (success, message, reservation) = await ReservationService.CreateReservationAsync(
+                ResourceId,
+                currentUser.Id,
+                reservationModel.Date,
+                reservationModel.TimeSlotId
+            );
+
+            if (success)
+            {
+                successMessage = message;
+                reservationModel = new ReservationModel { Date = DateTime.Today };
+                await LoadAvailability();
+            }
+            else
+            {
+                errorMessage = message;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private class ReservationModel
+    {
+        public DateTime Date { get; set; } = DateTime.Today;
+        public int TimeSlotId { get; set; }
+    }
+}
+
